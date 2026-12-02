@@ -95,6 +95,11 @@
 
               <div class="stat-cards">
                 <div class="stat-card">
+                  <div class="stat-label">目前使用中</div>
+                  <div class="stat-value" id="stat-active-users">—</div>
+                  <div class="stat-sub" id="stat-active-sub">載入中…</div>
+                </div>
+                <div class="stat-card">
                   <div class="stat-label">視窗內警告次數</div>
                   <div class="stat-value" id="stat-window-count">—</div>
                   <div class="stat-sub" id="stat-window-threshold"></div>
@@ -105,22 +110,18 @@
                   <div class="stat-sub" id="stat-escalated-sub"></div>
                 </div>
                 <div class="stat-card">
-                  <div class="stat-label">顯示筆數</div>
+                  <div class="stat-label">近期警告事件</div>
                   <div class="stat-value" id="stat-total-db">—</div>
                   <div class="stat-sub">
-                    最多保留 <span id="stat-max-records">1000</span> 筆
+                    保留 <span id="stat-retention">7 天</span> · 上限
+                    <span id="stat-max-records">1000</span> 筆
                   </div>
-                </div>
-                <div class="stat-card">
-                  <div class="stat-label">資料保留天數</div>
-                  <div class="stat-value" id="stat-retention">7 天</div>
-                  <div class="stat-sub">超過自動刪除</div>
                 </div>
               </div>
 
               <div class="action-bar">
                 <button id="btn-reset" class="dash-btn dash-btn-warning">
-                  重置警告
+                  重置全部警告
                 </button>
               </div>
 
@@ -128,36 +129,53 @@
 
               <div class="table-panel">
                 <div class="table-panel-header">
-                  <span class="table-panel-title">近期警告事件</span>
-                  <div class="limit-select-wrap">
-                    <select
-                      id="limit-select"
-                      class="limit-select user-select-none"
-                    >
-                      <option value="25">顯示 25 筆</option>
-                      <option value="50" selected>顯示 50 筆</option>
-                    </select>
-                    <svg
-                      class="limit-chevron"
-                      width="100%"
-                      height="100%"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      xmlns="http://www.w3.org/2000/svg"
-                      aria-hidden="true"
-                    >
-                      <path
-                        d="M18 15L12 9L6 15"
-                        stroke="white"
-                        stroke-width="2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                      />
-                    </svg>
+                  <div class="panel-header-left">
+                    <span class="table-panel-title">用戶即時監控</span>
+                    <div class="dash-filter-group" role="group" aria-label="篩選用戶">
+                      <button type="button" class="dash-chip active" data-user-filter="all">全部</button>
+                      <button type="button" class="dash-chip" data-user-filter="active">使用中</button>
+                      <button type="button" class="dash-chip" data-user-filter="alerted">有警告</button>
+                    </div>
+                  </div>
+                  <div class="panel-header-right">
+                    <div class="dash-filter-group" role="group" aria-label="檢視模式">
+                      <button type="button" class="dash-chip active" data-overview-view="grid">用戶分格</button>
+                      <button type="button" class="dash-chip" data-overview-view="table">事件明細</button>
+                    </div>
+                    <div class="limit-select-wrap">
+                      <select
+                        id="limit-select"
+                        class="limit-select user-select-none"
+                      >
+                        <option value="25">顯示 25 筆</option>
+                        <option value="50" selected>顯示 50 筆</option>
+                      </select>
+                      <svg
+                        class="limit-chevron"
+                        width="100%"
+                        height="100%"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        xmlns="http://www.w3.org/2000/svg"
+                        aria-hidden="true"
+                      >
+                        <path
+                          d="M18 15L12 9L6 15"
+                          stroke="white"
+                          stroke-width="2"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                        />
+                      </svg>
+                    </div>
                   </div>
                 </div>
 
-                <div class="table-wrapper">
+                <div id="user-monitor-grid" class="user-monitor-grid">
+                  <div class="user-monitor-empty">載入中…</div>
+                </div>
+
+                <div class="table-wrapper hidden" id="alert-table-wrapper">
                   <table class="alert-table">
                     <thead>
                       <tr>

@@ -66,6 +66,12 @@ state = State(fps=Config.FPS, window_sec=Config.WINDOW_SEC)
 _driver_alert_managers: Dict[str, AlertManager] = {}
 _alert_managers_lock = threading.Lock()
 
+# 多使用者即時在線/檢測狀態追蹤池 (Per-User Live State)
+_user_live_states: Dict[str, Dict[str, Any]] = {}
+_live_states_lock = threading.Lock()
+LIVE_STATE_TIMEOUT_SEC = 18.0
+
+
 def get_user_alert_manager(user_id: Optional[str] = None) -> AlertManager:
     """獲取指定使用者的獨立警報管理器實例（確保不同駕駛員互不干擾）"""
     key = str(user_id or "default")
@@ -77,6 +83,102 @@ def get_user_alert_manager(user_id: Optional[str] = None) -> AlertManager:
                 notify_cooldown_sec=Config.ALERT_COOLDOWN_NOTIFY_SEC,
             )
         return _driver_alert_managers[key]
+
+
+def peek_user_alert_status(user_id: str) -> Dict[str, Any]:
+    """讀取使用者目前警報狀態（不建立多餘實例）"""
+    with _alert_managers_lock:
+        am = _driver_alert_managers.get(str(user_id))
+    if am is not None:
+        return am.get_status()
+    return {
+        "is_escalated": False,
+        "window_count": 0,
+        "trigger_count": Config.ALERT_TRIGGER_COUNT,
+        "window_sec": Config.ALERT_WINDOW_SEC,
+        "notify_cooldown_sec": Config.ALERT_COOLDOWN_NOTIFY_SEC,
+        "total_alerts": 0,
+        "total_escalations": 0,
+        "last_escalated_time": None,
+        "last_escalated_time_str": None,
+    }
+
+
+def _update_user_live_state(user_id: Optional[str], data: Dict[str, Any]) -> None:
+    if not user_id:
+        return
+    uid = str(user_id).strip()
+    if not uid:
+        return
+    now = time.time()
+    with _live_states_lock:
+        entry = _user_live_states.get(uid) or {}
+        started = bool(data.get("started", entry.get("started", True)))
+        is_calibrating = bool(data.get("is_calibrating", entry.get("is_calibrating", False)))
+        is_detecting = bool(data.get("is_detecting", entry.get("is_detecting", False)))
+        if "started" in data and not started:
+            is_calibrating = False
+            is_detecting = False
+
+        entry.update({
+            "started": started,
+            "is_calibrating": is_calibrating,
+            "is_detecting": is_detecting,
+            "session_id": data.get("session_id") or entry.get("session_id"),
+            "fatigue_level": data.get("fatigue_level") or entry.get("fatigue_level") or "Normal",
+            "fatigue_score": (
+                data.get("fatigue_score")
+                if data.get("fatigue_score") is not None
+                else entry.get("fatigue_score")
+            ),
+            "faces": data.get("faces") if data.get("faces") is not None else entry.get("faces"),
+            "last_seen": now,
+        })
+        _user_live_states[uid] = entry
+
+
+def _get_user_live_snapshot(user_id: str) -> Dict[str, Any]:
+    uid = str(user_id).strip()
+    now = time.time()
+    with _live_states_lock:
+        entry = dict(_user_live_states.get(uid) or {})
+
+    last_seen = entry.get("last_seen")
+    is_fresh = bool(last_seen is not None and (now - last_seen) <= LIVE_STATE_TIMEOUT_SEC)
+    started = bool(entry.get("started")) and is_fresh
+    is_calibrating = started and bool(entry.get("is_calibrating"))
+    is_detecting = started and bool(entry.get("is_detecting"))
+
+    if is_detecting:
+        status = "detecting"
+        status_label = "檢測中"
+    elif is_calibrating:
+        status = "calibrating"
+        status_label = "校準中"
+    elif started:
+        status = "standby"
+        status_label = "待命中"
+    else:
+        status = "offline"
+        status_label = "未使用"
+
+    return {
+        "status": status,
+        "status_label": status_label,
+        "is_in_use": started,
+        "is_detecting": is_detecting,
+        "is_calibrating": is_calibrating,
+        "fatigue_level": entry.get("fatigue_level", "Normal") if started else "Normal",
+        "fatigue_score": entry.get("fatigue_score") if started else None,
+        "faces": entry.get("faces") if started else None,
+        "last_seen": last_seen,
+        "last_seen_iso": (
+            datetime.fromtimestamp(last_seen, timezone.utc).isoformat()
+            if last_seen
+            else None
+        ),
+    }
+
 
 # 預設單例（相容舊版呼叫）
 alert_manager = get_user_alert_manager("default")
@@ -554,6 +656,9 @@ def api_state():
 def update_state():
     data = request.get_json(silent=True) or {}
     state.update_from_api(data)
+    identity = _get_identity()
+    if identity and identity.get("user_id"):
+        _update_user_live_state(identity.get("user_id"), data)
     return jsonify(state.snapshot())
 
 
@@ -610,9 +715,19 @@ def api_record_alert():
         extra=data.get("extra"),
     )
 
-    # 2. 同步更新當前 state 狀態
+    # 2. 同步更新當前 state 與該使用者的即時狀態
     state.escalated_alert = result["is_escalated"]
     state.recent_alert_count = result["window_count"]
+    _update_user_live_state(
+        user_uuid,
+        {
+            "started": True,
+            "is_detecting": True,
+            "session_id": session_id,
+            "fatigue_level": level,
+            "fatigue_score": score,
+        },
+    )
 
     # 3. 寫入資料庫（異常不影響主流程回應）
     try:
@@ -678,34 +793,114 @@ def api_admin_alerts():
         limit = int(request.args.get("limit", 50))
     except (TypeError, ValueError):
         return jsonify({"status": "error", "message": "顯示筆數格式錯誤"}), 400
-    if not 1 <= limit <= 50:
-        return jsonify({"status": "error", "message": "單頁最多顯示 50 筆"}), 400
+    if not 1 <= limit <= 100:
+        return jsonify({"status": "error", "message": "單頁最多顯示 100 筆"}), 400
 
     identity = _get_identity()
     current_role = identity.get("role")
     current_user_id = identity.get("user_id")
 
-    driver_ids = None
+    try:
+        all_users = list_users(include_inactive=False)
+    except Exception as err:
+        app.logger.warning(f"[DB] list_users failed in api_admin_alerts: {err}")
+        all_users = []
+
     if current_role == "admin":
         # 一般管理員只能查看自己名下駕駛的警報
-        try:
-            my_drivers = list_users(role="driver", manager_id=current_user_id)
-            driver_ids = [d.id for d in my_drivers]
-        except Exception as err:
-            app.logger.warning(f"[DB] list_users failed when filtering alerts: {err}")
+        visible_users = [
+            u for u in all_users if u.role == "driver" and u.manager_id == current_user_id
+        ]
+        driver_ids: Optional[List[Any]] = [u.id for u in visible_users]
+    else:
+        visible_users = all_users
+        driver_ids = None
 
-    # 從資料庫讀取最新警告事件（依時間倒序）
+    # 從資料庫讀取最新警告事件（依時間倒序，為分用戶卡片預留足夠事件數）
+    fetch_limit = max(limit, 100)
     try:
-        recent_alerts_from_db = [
-            event.to_dict() for event in list_recent_alerts(limit, driver_ids=driver_ids)
+        db_alerts = [
+            event.to_dict() for event in list_recent_alerts(fetch_limit, driver_ids=driver_ids)
         ]
     except Exception as e:
         app.logger.error(f"[DB] Failed to query alert events: {e}")
         return jsonify({"status": "error", "message": "警告事件查詢失敗"}), 500
 
+    recent_alerts_from_db = db_alerts[:limit]
+
+    # 依使用者分組建立「一用戶一格」卡片資料
+    alerts_by_user: Dict[str, List[Dict[str, Any]]] = {}
+    for ev in db_alerts:
+        ev_uid = str(ev.get("uuid") or "")
+        if ev_uid:
+            alerts_by_user.setdefault(ev_uid, []).append(ev)
+
+    user_cards: List[Dict[str, Any]] = []
+    active_users_count = 0
+    detecting_users_count = 0
+    escalated_users_count = 0
+    total_window_count = 0
+
+    for u in visible_users:
+        live = _get_user_live_snapshot(u.id)
+        am_status = peek_user_alert_status(u.id)
+        u_alerts = alerts_by_user.get(u.id, [])
+
+        if live["is_in_use"]:
+            active_users_count += 1
+        if live["is_detecting"]:
+            detecting_users_count += 1
+        if am_status["is_escalated"]:
+            escalated_users_count += 1
+        total_window_count += int(am_status.get("window_count") or 0)
+
+        user_cards.append({
+            "user_id": u.id,
+            "username": u.username,
+            "display_name": u.display_name or u.username,
+            "role": u.role,
+            "live": live,
+            "alert_summary": {
+                "window_count": am_status["window_count"],
+                "trigger_count": am_status["trigger_count"],
+                "window_sec": am_status["window_sec"],
+                "is_escalated": am_status["is_escalated"],
+                "last_escalated_time_str": am_status["last_escalated_time_str"],
+                "total_recent_alerts": len(u_alerts),
+                "latest_alert_at": u_alerts[0].get("created_at") if u_alerts else None,
+            },
+            "recent_alerts": u_alerts[:8],
+        })
+
+    # 排序：已升級警戒優先 > 使用中(檢測/校準)優先 > 有最近警告時間優先 > 帳號名稱
+    user_cards.sort(
+        key=lambda c: (
+            0 if c["alert_summary"]["is_escalated"] else 1,
+            0 if c["live"]["is_detecting"] else (1 if c["live"]["is_in_use"] else 2),
+            0 if c["alert_summary"]["latest_alert_at"] else 1,
+            c["username"].lower(),
+        )
+    )
+
+    summary_status = {
+        "window_count": total_window_count,
+        "trigger_count": Config.ALERT_TRIGGER_COUNT,
+        "window_sec": Config.ALERT_WINDOW_SEC,
+        "is_escalated": escalated_users_count > 0,
+        "escalated_users_count": escalated_users_count,
+        "active_users_count": active_users_count,
+        "detecting_users_count": detecting_users_count,
+        "total_users_count": len(visible_users),
+    }
+
     return jsonify({
-        "status": alert_manager.get_status(),
+        "status": summary_status,
         "recent_alerts": recent_alerts_from_db,
+        "user_cards": user_cards,
+        "config": {
+            "retention_days": Config.ALERT_RETENTION_DAYS,
+            "max_records": Config.ALERT_MAX_DB_RECORDS,
+        },
         "escalations": alert_manager.get_escalation_history(limit=limit),
     })
 
@@ -714,7 +909,7 @@ def api_admin_alerts():
 
 @app.route("/api/admin/users", methods=["GET"])
 def api_admin_list_users():
-    """獲取可管轄的使用者列表"""
+    """獲取可管轄的使用者列表（單次快取查詢，附帶即時使用狀態）"""
     guard = _require_admin()
     if guard:
         return guard
@@ -724,26 +919,21 @@ def api_admin_list_users():
     current_user_id = identity.get("user_id")
 
     try:
-        # 建立管理者名稱查找表
-        managers_dict = {}
-        try:
-            for m in list_users(role="admin", include_inactive=True):
-                managers_dict[m.id] = m.display_name or m.username
-            for m in list_users(role="developer", include_inactive=True):
-                managers_dict[m.id] = m.display_name or m.username
-        except Exception:
-            pass
+        # 僅需一次查詢取得全部使用者，並在記憶體內建立主管查表與權限篩選
+        all_cached_users = list_users(include_inactive=True)
+        managers_dict = {
+            m.id: (m.display_name or m.username)
+            for m in all_cached_users
+            if m.role in ("admin", "developer")
+        }
 
         if current_role == "developer":
-            # 開發者可以看到所有使用者
-            users = list_users(include_inactive=True)
+            users = all_cached_users
         else:
-            # 一般管理員只能看到自己名下的駕駛
-            users = list_users(
-                role="driver",
-                manager_id=current_user_id,
-                include_inactive=True,
-            )
+            users = [
+                u for u in all_cached_users
+                if u.role == "driver" and u.manager_id == current_user_id
+            ]
 
         user_list = []
         for u in users:
@@ -752,6 +942,7 @@ def api_admin_list_users():
                 item["manager_name"] = managers_dict.get(u.manager_id, f"管理員 #{u.manager_id}")
             else:
                 item["manager_name"] = "無"
+            item["live"] = _get_user_live_snapshot(u.id)
             user_list.append(item)
 
         return jsonify({
@@ -1012,7 +1203,7 @@ def api_admin_alerts_purge():
         return guard
 
     try:
-        deleted = purge_old_alerts()
+        deleted = purge_old_alerts(force=True)
         return jsonify({
             "status": "success",
             "message": f"已清理 {deleted} 筆過期警告事件",

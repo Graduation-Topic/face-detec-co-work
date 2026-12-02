@@ -61,11 +61,12 @@
       currentRole = data.current_role || "admin";
       currentUserId = data.current_user_id;
 
-      // 更新統計數字
+      // 更新統計數字（即時反應使用中人數）
       const totalCount = allUsers.length;
+      const inUseCount = allUsers.filter((u) => u.live && u.live.is_in_use).length;
       if ($("manage-total")) $("manage-total").textContent = totalCount;
-      if ($("manage-on-detec")) $("manage-on-detec").textContent = 0;
-      if ($("manage-not-detec")) $("manage-not-detec").textContent = totalCount;
+      if ($("manage-on-detec")) $("manage-on-detec").textContent = inUseCount;
+      if ($("manage-not-detec")) $("manage-not-detec").textContent = Math.max(0, totalCount - inUseCount);
 
       // 依目前角色設定建立彈窗的選項
       setupModalRoleOptions();

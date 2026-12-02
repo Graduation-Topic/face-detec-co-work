@@ -8,9 +8,13 @@ database.py - 混合架構資料庫模組 (Hybrid Database Module)
 """
 
 import os
+import threading
+import time
+import uuid as uuid_lib
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Iterator, List, Optional
 
 # PostgreSQL 原生連線驅動
 import psycopg
@@ -51,14 +55,77 @@ def is_direct_db_configured() -> bool:
     return bool(SUPABASE_DIRECT_CONNECTION_URL)
 
 
-def _connect_dict() -> psycopg.Connection[DictRow]:
-    """建立支援字典返回的 psycopg 連線"""
+_db_thread_local = threading.local()
+
+
+def _create_pg_connection() -> psycopg.Connection[DictRow]:
+    """建立相容 Supabase PgBouncer (port 6543) 與直連 (port 5432) 的 psycopg 連線"""
     if not SUPABASE_DIRECT_CONNECTION_URL:
         raise RuntimeError("SUPABASE_DIRECT_CONNECTION_URL 未設定")
     return psycopg.Connection[DictRow].connect(
         SUPABASE_DIRECT_CONNECTION_URL,
         row_factory=dict_row,
+        connect_timeout=8,
+        prepare_threshold=None,
+        autocommit=True,
     )
+
+
+def _connect_dict() -> psycopg.Connection[DictRow]:
+    """相容舊介面：建立單次連線"""
+    return _create_pg_connection()
+
+
+def _get_reusable_connection() -> psycopg.Connection[DictRow]:
+    """取得目前執行緒快取的長駐連線，大幅省去每次重建 SSL 的延遲"""
+    conn: Optional[psycopg.Connection[DictRow]] = getattr(_db_thread_local, "conn", None)
+    last_used: float = getattr(_db_thread_local, "last_used", 0.0)
+
+    if conn is not None:
+        if conn.closed:
+            conn = None
+        elif time.monotonic() - last_used > 45.0:
+            # 閒置超過 45 秒時先輕量探測，若已被雲端關閉則無感重連
+            try:
+                conn.execute("SELECT 1")
+            except Exception:
+                try:
+                    conn.close()
+                except Exception:
+                    pass
+                conn = None
+
+    if conn is None:
+        conn = _create_pg_connection()
+        _db_thread_local.conn = conn
+
+    _db_thread_local.last_used = time.monotonic()
+    return conn
+
+
+@contextmanager
+def _db_cursor() -> Iterator[psycopg.Cursor[DictRow]]:
+    """借用執行緒長駐連線並提供 Cursor（autocommit 模式免去額外 COMMIT 網路往返）"""
+    conn = _get_reusable_connection()
+    try:
+        with conn.cursor() as cursor:
+            yield cursor
+        _db_thread_local.last_used = time.monotonic()
+    except (psycopg.OperationalError, psycopg.InterfaceError):
+        try:
+            conn.close()
+        except Exception:
+            pass
+        _db_thread_local.conn = None
+        raise
+
+
+def _is_valid_uuid(value: Any) -> bool:
+    try:
+        uuid_lib.UUID(str(value).strip())
+        return True
+    except (ValueError, TypeError, AttributeError):
+        return False
 
 
 def _response_rows(response: Any) -> List[Dict[str, Any]]:
@@ -172,12 +239,20 @@ class AlertEvent:
 # ========== 資料庫連線測試與初始化 ==========
 
 def init_db() -> None:
-    """驗證資料庫表格可用性"""
+    """驗證資料庫表格可用性並自動建立查詢索引"""
     if is_direct_db_configured():
-        with psycopg.connect(SUPABASE_DIRECT_CONNECTION_URL) as connection:
-            with connection.cursor() as cursor:
-                cursor.execute("SELECT uuid FROM public.users LIMIT 1")
-                cursor.execute("SELECT id FROM public.event LIMIT 1")
+        with _db_cursor() as cursor:
+            cursor.execute("SELECT uuid FROM public.users LIMIT 1")
+            cursor.execute("SELECT id FROM public.event LIMIT 1")
+            try:
+                cursor.execute(
+                    "CREATE INDEX IF NOT EXISTS idx_event_created_at ON public.event (created_at DESC)"
+                )
+                cursor.execute(
+                    "CREATE INDEX IF NOT EXISTS idx_event_uuid_created_at ON public.event (uuid, created_at DESC)"
+                )
+            except Exception:
+                pass
     elif supabase:
         supabase.table("users").select("*").limit(1).execute()
         supabase.table("event").select("*").limit(1).execute()
@@ -188,6 +263,19 @@ def init_db() -> None:
 # ========== 使用者操作 (User Operations) ==========
 
 _user_notification_columns_ensured = False
+_users_cache_lock = threading.Lock()
+_users_cache_rows: Optional[List[User]] = None
+_users_cache_time: float = 0.0
+_USERS_CACHE_TTL_SEC = 10.0
+
+
+def invalidate_users_cache() -> None:
+    """清除使用者清單快取（新增/修改/刪除帳號時呼叫）"""
+    global _users_cache_rows, _users_cache_time
+    with _users_cache_lock:
+        _users_cache_rows = None
+        _users_cache_time = 0.0
+
 
 def _ensure_user_notification_columns():
     """冪等檢查並自動建立 discord_webhook 與 telegram_chat_id 欄位"""
@@ -195,14 +283,12 @@ def _ensure_user_notification_columns():
     if _user_notification_columns_ensured or not is_direct_db_configured():
         return
     try:
-        with _connect_dict() as connection:
-            with connection.cursor() as cursor:
-                cursor.execute("""
-                    ALTER TABLE public.users 
-                    ADD COLUMN IF NOT EXISTS discord_webhook text,
-                    ADD COLUMN IF NOT EXISTS telegram_chat_id text;
-                """)
-            connection.commit()
+        with _db_cursor() as cursor:
+            cursor.execute("""
+                ALTER TABLE public.users 
+                ADD COLUMN IF NOT EXISTS discord_webhook text,
+                ADD COLUMN IF NOT EXISTS telegram_chat_id text;
+            """)
         _user_notification_columns_ensured = True
     except Exception:
         pass
@@ -221,19 +307,18 @@ USER_COLUMNS_SQL_FALLBACK = sql.SQL("""
 def get_user_by_username(username: str) -> Optional[User]:
     """依帳號名稱查詢已啟用的使用者"""
     if is_direct_db_configured():
-        with _connect_dict() as connection:
-            with connection.cursor() as cursor:
-                cursor.execute(
-                    sql.SQL("""
-                    SELECT {USER_COLUMNS_SQL}
-                    FROM public.users
-                    WHERE "userID" = %s
-                      AND is_active = TRUE
-                    LIMIT 1
-                    """).format(USER_COLUMNS_SQL=USER_COLUMNS_SQL),
-                    (username,),
-                )
-                rows = cursor.fetchall()
+        with _db_cursor() as cursor:
+            cursor.execute(
+                sql.SQL("""
+                SELECT {USER_COLUMNS_SQL}
+                FROM public.users
+                WHERE "userID" = %s
+                  AND is_active = TRUE
+                LIMIT 1
+                """).format(USER_COLUMNS_SQL=USER_COLUMNS_SQL),
+                (username,),
+            )
+            rows = cursor.fetchall()
         return User.from_row(rows[0]) if rows else None
     elif supabase:
         try:
@@ -253,18 +338,35 @@ def get_user_by_id(user_id: Any) -> Optional[User]:
     """依 UUID 查詢使用者"""
     uid_str = str(user_id).strip()
     if is_direct_db_configured():
-        with _connect_dict() as connection:
-            with connection.cursor() as cursor:
+        # 優先查快取，命中則零網路延遲
+        with _users_cache_lock:
+            if _users_cache_rows is not None and (time.monotonic() - _users_cache_time) < _USERS_CACHE_TTL_SEC:
+                for u in _users_cache_rows:
+                    if u.uuid == uid_str or u.user_id == uid_str:
+                        return u
+
+        with _db_cursor() as cursor:
+            if _is_valid_uuid(uid_str):
                 cursor.execute(
                     sql.SQL("""
                     SELECT {USER_COLUMNS_SQL}
                     FROM public.users
-                    WHERE uuid::text = %s OR "userID" = %s
+                    WHERE uuid = %s::uuid
                     LIMIT 1
                     """).format(USER_COLUMNS_SQL=USER_COLUMNS_SQL),
-                    (uid_str, uid_str),
+                    (uid_str,),
                 )
-                rows = cursor.fetchall()
+            else:
+                cursor.execute(
+                    sql.SQL("""
+                    SELECT {USER_COLUMNS_SQL}
+                    FROM public.users
+                    WHERE "userID" = %s
+                    LIMIT 1
+                    """).format(USER_COLUMNS_SQL=USER_COLUMNS_SQL),
+                    (uid_str,),
+                )
+            rows = cursor.fetchall()
         return User.from_row(rows[0]) if rows else None
     elif supabase:
         try:
@@ -280,53 +382,59 @@ def get_user_by_id(user_id: Any) -> Optional[User]:
     return None
 
 
+def _filter_users(
+    users: List[User],
+    role: Optional[str] = None,
+    manager_id: Optional[str] = None,
+    include_inactive: bool = False,
+) -> List[User]:
+    result: List[User] = []
+    for u in users:
+        if not include_inactive and not u.is_active:
+            continue
+        if role and u.role != role:
+            continue
+        if manager_id and u.manager_id != manager_id:
+            continue
+        result.append(u)
+    return result
+
+
 def list_users(
     role: Optional[str] = None,
     manager_id: Optional[Any] = None,
     include_inactive: bool = False,
 ) -> List[User]:
-    """列出使用者（支援依角色與所屬主管 manager_id 篩選，可指定是否包含停用帳號）"""
+    """列出使用者（內建 10 秒快取與執行緒連線複用，支援依角色與所屬主管篩選）"""
+    global _users_cache_rows, _users_cache_time
     mgr_str = str(manager_id).strip() if manager_id else None
 
-    if is_direct_db_configured():
-        conditions: List[sql.Composable] = []
-        if not include_inactive:
-            conditions.append(sql.SQL("is_active = TRUE"))
-        params: List[Any] = []
-        if role:
-            conditions.append(sql.SQL("role = %s"))
-            params.append(role)
-        if mgr_str:
-            conditions.append(sql.SQL("manager_id::text = %s"))
-            params.append(mgr_str)
+    with _users_cache_lock:
+        if _users_cache_rows is not None and (time.monotonic() - _users_cache_time) < _USERS_CACHE_TTL_SEC:
+            return _filter_users(_users_cache_rows, role=role, manager_id=mgr_str, include_inactive=include_inactive)
 
-        where_clause = (
-            sql.SQL(" WHERE ") + sql.SQL(" AND ").join(conditions)
-            if conditions
-            else sql.SQL("")
-        )
+    all_users: List[User] = []
+    if is_direct_db_configured():
         query = sql.SQL("""
             SELECT {USER_COLUMNS_SQL}
             FROM public.users
-            {where_clause}
             ORDER BY created_at ASC
-        """).format(USER_COLUMNS_SQL=USER_COLUMNS_SQL, where_clause=where_clause)
-        with _connect_dict() as connection:
-            with connection.cursor() as cursor:
-                cursor.execute(query, tuple(params))
-                rows = cursor.fetchall()
-        return [User.from_row(row) for row in rows]
+        """).format(USER_COLUMNS_SQL=USER_COLUMNS_SQL)
+        with _db_cursor() as cursor:
+            cursor.execute(query)
+            rows = cursor.fetchall()
+        all_users = [User.from_row(row) for row in rows]
     elif supabase:
-        query = supabase.table("users").select("*")
-        if not include_inactive:
-            query = query.eq("is_active", True)
-        if role:
-            query = query.eq("role", role)
-        if mgr_str:
-            query = query.eq("manager_id", mgr_str)
-        res = query.order("created_at", desc=False).execute()
-        return [User.from_row(r) for r in _response_rows(res)]
-    return []
+        res = supabase.table("users").select("*").order("created_at", desc=False).execute()
+        all_users = [User.from_row(r) for r in _response_rows(res)]
+    else:
+        return []
+
+    with _users_cache_lock:
+        _users_cache_rows = all_users
+        _users_cache_time = time.monotonic()
+
+    return _filter_users(all_users, role=role, manager_id=mgr_str, include_inactive=include_inactive)
 
 
 def create_user(
@@ -345,19 +453,19 @@ def create_user(
     l_uid = str(line_user_id).strip() if line_user_id else None
 
     if is_direct_db_configured():
-        with _connect_dict() as connection:
-            with connection.cursor() as cursor:
-                cursor.execute(
-                    sql.SQL("""
-                    INSERT INTO public.users ("userID", "userName", hash_password, role, is_active, manager_id, line_token, line_user_id)
-                    VALUES (%s, %s, %s, %s, TRUE, %s, %s, %s)
-                    RETURNING {USER_COLUMNS_SQL}
-                    """).format(USER_COLUMNS_SQL=USER_COLUMNS_SQL),
-                    (username, d_name, password_hash, role, mgr_val, l_tok, l_uid),
-                )
-                row = cursor.fetchone()
+        with _db_cursor() as cursor:
+            cursor.execute(
+                sql.SQL("""
+                INSERT INTO public.users ("userID", "userName", hash_password, role, is_active, manager_id, line_token, line_user_id)
+                VALUES (%s, %s, %s, %s, TRUE, %s, %s, %s)
+                RETURNING {USER_COLUMNS_SQL}
+                """).format(USER_COLUMNS_SQL=USER_COLUMNS_SQL),
+                (username, d_name, password_hash, role, mgr_val, l_tok, l_uid),
+            )
+            row = cursor.fetchone()
         if row is None:
             raise RuntimeError("PostgreSQL did not return the created user")
+        invalidate_users_cache()
         return User.from_row(row)
     elif supabase:
         payload = {
@@ -377,6 +485,7 @@ def create_user(
         rows = _response_rows(res)
         if not rows:
             raise RuntimeError("Supabase did not return the created user")
+        invalidate_users_cache()
         return User.from_row(rows[0])
     raise RuntimeError("資料庫連線尚未設定")
 
@@ -442,19 +551,25 @@ def update_user(
             params.append(tg_val)
 
         params.append(uid_str)
+        where_uuid = (
+            sql.SQL("WHERE uuid = %s::uuid")
+            if _is_valid_uuid(uid_str)
+            else sql.SQL("WHERE uuid::text = %s")
+        )
         query = sql.SQL("""
             UPDATE public.users
             SET {set_clauses}
-            WHERE uuid::text = %s
+            {where_uuid}
             RETURNING {USER_COLUMNS_SQL}
         """).format(
             set_clauses=sql.SQL(", ").join(set_clauses),
+            where_uuid=where_uuid,
             USER_COLUMNS_SQL=USER_COLUMNS_SQL,
         )
-        with _connect_dict() as connection:
-            with connection.cursor() as cursor:
-                cursor.execute(query, tuple(params))
-                row = cursor.fetchone()
+        with _db_cursor() as cursor:
+            cursor.execute(query, tuple(params))
+            row = cursor.fetchone()
+        invalidate_users_cache()
         return User.from_row(row) if row else None
     elif supabase:
         patch: Dict[str, Any] = {}
@@ -482,6 +597,7 @@ def update_user(
             patch["telegram_chat_id"] = str(telegram_chat_id).strip() if (telegram_chat_id and str(telegram_chat_id).strip()) else None
         res = supabase.table("users").update(patch).eq("uuid", uid_str).execute()
         rows = _response_rows(res)
+        invalidate_users_cache()
         return User.from_row(rows[0]) if rows else None
     return None
 
@@ -490,13 +606,21 @@ def delete_user(user_id: Any) -> bool:
     """永久刪除使用者資料。"""
     uid_str = str(user_id).strip()
     if is_direct_db_configured():
-        with _connect_dict() as connection:
-            with connection.cursor() as cursor:
+        with _db_cursor() as cursor:
+            if _is_valid_uuid(uid_str):
+                cursor.execute(
+                    "DELETE FROM public.users WHERE uuid = %s::uuid",
+                    (uid_str,),
+                )
+            else:
                 cursor.execute(
                     "DELETE FROM public.users WHERE uuid::text = %s",
                     (uid_str,),
                 )
-                return cursor.rowcount > 0
+            deleted = cursor.rowcount > 0
+        if deleted:
+            invalidate_users_cache()
+        return deleted
     elif supabase:
         response = (
             supabase.table("users")
@@ -505,11 +629,27 @@ def delete_user(user_id: Any) -> bool:
             .select("uuid")
             .execute()
         )
-        return bool(response.data)
+        deleted = bool(response.data)
+        if deleted:
+            invalidate_users_cache()
+        return deleted
     return False
 
 
 # ========== 警報事件操作 (Alert Events) ==========
+
+_last_purge_time: float = 0.0
+_PURGE_INTERVAL_SEC = 600.0
+_alerts_cache_lock = threading.Lock()
+_alerts_cache: Dict[str, Any] = {}  # key -> (monotonic_time, fetched_limit, List[AlertEvent])
+_ALERTS_CACHE_TTL_SEC = 4.0
+
+
+def invalidate_alerts_cache() -> None:
+    """清除近期警告快取（寫入或清理警告時立即呼叫）"""
+    with _alerts_cache_lock:
+        _alerts_cache.clear()
+
 
 def insert_event(data: Dict[str, Any]) -> AlertEvent:
     """插入一筆警報紀錄"""
@@ -524,44 +664,78 @@ def insert_event(data: Dict[str, Any]) -> AlertEvent:
     if is_direct_db_configured():
         columns = list(event_data)
         placeholders = sql.SQL(", ").join(sql.Placeholder() for _ in columns)
-        with _connect_dict() as connection:
-            with connection.cursor() as cursor:
-                cursor.execute(
-                    sql.SQL("INSERT INTO event ({}) VALUES ({}) RETURNING *").format(
-                        sql.SQL(", ").join(sql.Identifier(column) for column in columns),
-                        placeholders,
-                    ),
-                    [event_data[column] for column in columns],
-                )
-                row = cursor.fetchone()
+        with _db_cursor() as cursor:
+            cursor.execute(
+                sql.SQL("INSERT INTO event ({}) VALUES ({}) RETURNING *").format(
+                    sql.SQL(", ").join(sql.Identifier(column) for column in columns),
+                    placeholders,
+                ),
+                [event_data[column] for column in columns],
+            )
+            row = cursor.fetchone()
         if row is None:
             raise RuntimeError("PostgreSQL did not return the inserted alert event")
+        invalidate_alerts_cache()
         return AlertEvent.from_row(row)
     elif supabase:
         res = supabase.table("event").insert(event_data).execute()
         rows = _response_rows(res)
         if not rows:
             raise RuntimeError("Supabase did not return the inserted alert event")
+        invalidate_alerts_cache()
         return AlertEvent.from_row(rows[0])
     raise RuntimeError("資料庫連線尚未設定")
 
 
 def list_recent_alerts(limit: int, driver_ids: Optional[List[Any]] = None) -> List[AlertEvent]:
+    """查詢近期警告事件（使用 uuid 索引、長駐連線與 4 秒短快取）"""
+    if driver_ids is not None and not driver_ids:
+        return []
+
+    cache_key = (
+        "ALL"
+        if driver_ids is None
+        else "|".join(sorted(str(d).strip() for d in driver_ids))
+    )
+
+    with _alerts_cache_lock:
+        cached = _alerts_cache.get(cache_key)
+        if cached is not None:
+            c_time, c_limit, c_rows = cached
+            if c_limit >= limit and (time.monotonic() - c_time) < _ALERTS_CACHE_TTL_SEC:
+                return c_rows[:limit]
+
+    fetch_n = max(limit, 100)
+    results: List[AlertEvent] = []
 
     if is_direct_db_configured():
         where_sql: sql.Composable = sql.SQL("")
         params: List[Any] = []
         if driver_ids is not None:
-            if not driver_ids:
-                return []
-            where_sql = sql.SQL("WHERE event.uuid::text IN ({})").format(
-                sql.SQL(", ").join(sql.Placeholder() for _ in driver_ids)
-            )
-            params.extend([str(d) for d in driver_ids])
+            str_ids = [str(d).strip() for d in driver_ids]
+            if all(_is_valid_uuid(d) for d in str_ids):
+                where_sql = sql.SQL("WHERE event.uuid = ANY(%s::uuid[])")
+                params.append(str_ids)
+            else:
+                where_sql = sql.SQL("WHERE event.uuid::text IN ({})").format(
+                    sql.SQL(", ").join(sql.Placeholder() for _ in str_ids)
+                )
+                params.extend(str_ids)
 
         query = sql.SQL("""
             SELECT
-                event.*,
+                event.id,
+                event.uuid,
+                event.session_id,
+                event.score,
+                event.level,
+                event.reason,
+                event.client_count,
+                event.window_count,
+                event.is_escalated,
+                event.is_new_escalation,
+                event.client_timestamp,
+                event.created_at,
                 users."userID" AS user_id,
                 users."userName" AS user_name
             FROM public.event AS event
@@ -572,21 +746,17 @@ def list_recent_alerts(limit: int, driver_ids: Optional[List[Any]] = None) -> Li
         """).format(
             where_sql=where_sql,
         )
-        params.append(limit)
+        params.append(fetch_n)
 
-        with _connect_dict() as connection:
-            with connection.cursor() as cursor:
-                cursor.execute(query, tuple(params))
-                rows = cursor.fetchall()
-        return [AlertEvent.from_row(row) for row in rows]
+        with _db_cursor() as cursor:
+            cursor.execute(query, tuple(params))
+            rows = cursor.fetchall()
+        results = [AlertEvent.from_row(row) for row in rows]
     elif supabase:
         query = supabase.table("event").select("*, users:uuid(userID, userName)")
         if driver_ids is not None:
-            if not driver_ids:
-                return []
             query = query.in_("uuid", [str(d) for d in driver_ids])
-        res = query.order("created_at", desc=True).limit(limit).execute()
-        results: List[AlertEvent] = []
+        res = query.order("created_at", desc=True).limit(fetch_n).execute()
         for r in _response_rows(res):
             item = dict(r)
             users_info = item.pop("users", None)
@@ -594,12 +764,21 @@ def list_recent_alerts(limit: int, driver_ids: Optional[List[Any]] = None) -> Li
                 item["user_id"] = users_info.get("userID")
                 item["user_name"] = users_info.get("userName")
             results.append(AlertEvent.from_row(item))
-        return results
-    return []
+
+    with _alerts_cache_lock:
+        _alerts_cache[cache_key] = (time.monotonic(), fetch_n, results)
+
+    return results[:limit]
 
 
-def purge_old_alerts() -> int:
-    """清理過期警報資料"""
+def purge_old_alerts(force: bool = False) -> int:
+    """清理過期警報資料（預設每 10 分鐘最多執行一次，避免拖慢警告寫入速度）"""
+    global _last_purge_time
+    now_mono = time.monotonic()
+    if not force and (now_mono - _last_purge_time) < _PURGE_INTERVAL_SEC:
+        return 0
+    _last_purge_time = now_mono
+
     from config import Config
 
     cutoff = datetime.now(timezone.utc).timestamp() - (
@@ -608,23 +787,24 @@ def purge_old_alerts() -> int:
     cutoff_iso = datetime.fromtimestamp(cutoff, timezone.utc).isoformat()
 
     if is_direct_db_configured():
-        with psycopg.connect(SUPABASE_DIRECT_CONNECTION_URL) as connection:
-            with connection.cursor() as cursor:
-                cursor.execute("DELETE FROM event WHERE created_at < %s", (cutoff_iso,))
-                deleted = cursor.rowcount
-                cursor.execute(
-                    """
-                    DELETE FROM event
-                    WHERE id IN (
-                        SELECT id
-                        FROM event
-                        ORDER BY created_at DESC
-                        OFFSET %s
-                    )
-                    """,
-                    (Config.ALERT_MAX_DB_RECORDS,),
+        with _db_cursor() as cursor:
+            cursor.execute("DELETE FROM event WHERE created_at < %s", (cutoff_iso,))
+            deleted = cursor.rowcount
+            cursor.execute(
+                """
+                DELETE FROM event
+                WHERE id IN (
+                    SELECT id
+                    FROM event
+                    ORDER BY created_at DESC
+                    OFFSET %s
                 )
-                deleted += cursor.rowcount
+                """,
+                (Config.ALERT_MAX_DB_RECORDS,),
+            )
+            deleted += cursor.rowcount
+        if deleted > 0:
+            invalidate_alerts_cache()
         return deleted
     elif supabase:
         old_rows = supabase.table("event").select("id").lt("created_at", cutoff_iso).execute()

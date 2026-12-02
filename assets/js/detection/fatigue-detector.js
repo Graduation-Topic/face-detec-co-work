@@ -605,6 +605,9 @@ export class FatigueDetector {
   toApiData(extra = {}) {
     const s = this.snapshot();
     return {
+      started: this.started,
+      is_calibrating: this.isCalibrating,
+      is_detecting: this.isDetecting,
       session_id: s.sessionId,
       fps: extra.fps ?? 0,
       latency: extra.latency ?? 0,

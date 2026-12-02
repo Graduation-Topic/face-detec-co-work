@@ -190,6 +190,9 @@ function updateFatigueStatus(level, score) {
     score != null ? `${Number(score).toFixed(1)}%` : "N/A";
 }
 
+let _lastStateSyncAt = 0;
+let _lastStateSyncSig = "";
+
 function fetchData() {
   const detector = window.edgeDetector;
 
@@ -205,14 +208,20 @@ function fetchData() {
 
     updateRealtimeCharts(data.ear, data.mar);
 
-    fetch("/api/state", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(data),
-      keepalive: true,
-    }).catch((error) => {
-      console.warn("[STATE] Failed to sync Python state:", error);
-    });
+    const nowMs = Date.now();
+    const sig = `${!!data.is_calibrating}|${!!data.is_detecting}|${data.fatigue_level || ""}`;
+    if (sig !== _lastStateSyncSig || nowMs - _lastStateSyncAt >= 3000) {
+      _lastStateSyncSig = sig;
+      _lastStateSyncAt = nowMs;
+      fetch("/api/state", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+        keepalive: true,
+      }).catch((error) => {
+        console.warn("[STATE] Failed to sync Python state:", error);
+      });
+    }
 
     updateData(data);
   } catch (error) {

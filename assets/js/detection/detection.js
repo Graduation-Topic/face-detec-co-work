@@ -187,6 +187,17 @@ function start_detecting_flow() {
 
   if (exportBtn) exportBtn.disabled = true;
 
+  fetch("/api/state", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      started: true,
+      is_calibrating: false,
+      is_detecting: true,
+      session_id: getSessionId(),
+    }),
+  }).catch(() => {});
+
   addSystemLog("[START] 正式開始疲勞檢測與記錄報告", "start");
 }
 
@@ -201,6 +212,17 @@ function stop_detecting_flow() {
   if (typeof detector.stopDetecting === "function") {
     detector.stopDetecting();
   }
+
+  fetch("/api/state", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      started: true,
+      is_calibrating: false,
+      is_detecting: false,
+      session_id: getSessionId(),
+    }),
+  }).catch(() => {});
 
   const button = document.getElementById("toggle-detection-button");
   const exportBtn = document.getElementById("export-log-btn");
