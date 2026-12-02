@@ -118,6 +118,12 @@
   opacity: 1;
 }
 
+@media (hover: none) {
+  .fd-display .fd-overlay {
+    opacity: 1;
+  }
+}
+
 .fd-pill {
   display: flex;
   width: 100%;
@@ -1065,17 +1071,18 @@
     max-width: none;
   }
 
-  .fd-state {
+  #fatigue-sum {
     order: 2;
+    margin: 14px 0 8px;
   }
 
   .fd-funcButton {
     order: 3;
+    margin: 4px 0 12px;
   }
 
-  #fatigue-sum {
+  .fd-state {
     order: 4;
-    margin: 24px 0;
   }
 
   .fd-tablist {
@@ -1084,7 +1091,7 @@
 
   .control-panel > .info-card {
     order: 6;
-    margin: 24px 0;
+    margin: 12px 0;
   }
 }
 
@@ -1100,7 +1107,11 @@
   .fd-video {
     width: 100%;
     max-width: 100%;
-    max-height: none;
+    height: 34vh;
+    height: 34dvh;
+    min-height: 190px;
+    max-height: 280px;
+    aspect-ratio: auto !important;
   }
 
   .fd-video video,
@@ -1112,13 +1123,31 @@
     object-fit: contain;
   }
 
+  .fd-alert-message {
+    font-size: 13px;
+    padding: 8px 12px;
+  }
+
+  .fd-display .fd-overlay {
+    opacity: 1;
+  }
+
   .fd-overlay-btm {
     position: relative;
+    align-items: center;
   }
 
   .fd-overlay-btm .overlay-left-control,
   .fd-overlay-btm .overlay-right-control {
     position: static;
+    align-items: center;
+  }
+
+  .overlay-right-control button {
+    height: 36px;
+    padding: 8px;
+    background-color: rgba(18, 18, 18, 0.72);
+    border: 1px solid var(--color-border);
   }
 
   .fd-overlay-btm .setting-overlay-modal {
@@ -1132,6 +1161,63 @@
 
   #fullscreen-btn {
     display: none;
+  }
+
+  /* ----- Summary & Action Buttons ----- */
+
+  #fatigue-sum {
+    gap: 8px;
+    margin: 8px 0 4px;
+  }
+
+  .info-card--summary {
+    background-color: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--button-border-radius-6px);
+    padding: 8px 12px;
+    gap: 2px;
+  }
+
+  .info-card--summary > span {
+    font-size: 12px;
+  }
+
+  .info-card--summary > h3 {
+    font-size: 15px;
+    height: 20px;
+  }
+
+  .fd-funcButton {
+    height: 44px;
+    gap: 8px;
+    margin: 4px 0 8px;
+    padding: 0;
+  }
+
+  .reset-data-button {
+    width: 32%;
+  }
+
+  /* ----- Stats Grid (No horizontal scroll) ----- */
+
+  .fd-state {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    padding: 6px 0;
+    overflow-x: visible;
+  }
+
+  .stat-item {
+    background-color: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--button-border-radius-6px);
+    padding: 8px 10px;
+    min-width: 0;
+  }
+
+  .stat-value {
+    font-size: 13px;
   }
 
   /* ----- Control panel ----- */
@@ -1162,11 +1248,11 @@
   /* ----- Tabs ----- */
 
   .fd-tablist {
-    margin: 16px 0;
+    margin: 12px 0;
   }
 
   .fd-tabs [role="tab"] {
-    padding: 0 16px;
+    padding: 0 14px;
   }
 
   /* ----- Charts ----- */

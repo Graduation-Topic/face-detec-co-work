@@ -108,7 +108,7 @@ body {
   flex-direction: column;
   align-items: center;
   margin: 0 auto;
-  padding-left: 12px;
+  padding: 0 12px;
 }
 
 .top-content {
@@ -362,11 +362,16 @@ body {
 }
 
 @media (max-width: 700px) {
+  .app-nav {
+    height: 44px;
+  }
+
   .app {
     display: flex;
     width: 100%;
     max-width: 100%;
     white-space: normal;
+    padding: 0 10px 24px;
   }
 
   .top-content {
@@ -375,9 +380,23 @@ body {
     min-width: 0;
     flex-direction: column;
     gap: 0;
+    margin-top: 8px;
+  }
+
+  .app-footer {
+    margin: 40px 0 24px;
   }
 
   .footer-top {
     flex-direction: column;
+    height: auto;
+    gap: 20px;
+  }
+
+  .footer-brand,
+  .footer-site {
+    width: 100%;
+    height: auto;
+    padding: 0;
   }
 }

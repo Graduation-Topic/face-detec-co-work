@@ -66,14 +66,31 @@ async function waitForVideoMetadata() {
 }
 
 async function openCameraStream() {
-  cameraStream = await navigator.mediaDevices.getUserMedia({
-    video: {
-      width: { ideal: 1280 },
-      height: { ideal: 720 },
-      frameRate: { ideal: 30, max: 30 },
-    },
-    audio: false,
-  });
+  const baseVideoConstraints = {
+    width: { ideal: 1280 },
+    height: { ideal: 720 },
+    frameRate: { ideal: 30, max: 30 },
+  };
+
+  try {
+    cameraStream = await navigator.mediaDevices.getUserMedia({
+      video: {
+        ...baseVideoConstraints,
+        facingMode: { ideal: "user" },
+      },
+      audio: false,
+    });
+  } catch (err) {
+    // 若指定前置鏡頭失敗（部分桌機或單鏡頭裝置），降級為不指定 facingMode
+    if (err.name === "OverconstrainedError" || err.name === "NotFoundError") {
+      cameraStream = await navigator.mediaDevices.getUserMedia({
+        video: baseVideoConstraints,
+        audio: false,
+      });
+    } else {
+      throw err;
+    }
+  }
 
   cameraSource.srcObject = cameraStream;
 
