@@ -205,7 +205,7 @@ body {
   flex-direction: column;
   justify-content: center;
   margin: 100px 0 24px;
-  gap: 12px;
+  gap: 32px;
 }
 
 .footer-top {
@@ -390,7 +390,7 @@ body {
   .footer-top {
     flex-direction: column;
     height: auto;
-    gap: 20px;
+    gap: 32px;
   }
 
   .footer-brand,

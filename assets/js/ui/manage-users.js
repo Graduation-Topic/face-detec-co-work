@@ -31,14 +31,39 @@
     return date.toLocaleString("zh-TW", { hour12: false });
   }
 
+  const ROLE_LABELS = {
+    developer: "開發者",
+    admin: "管理員",
+    driver: "駕駛",
+  };
+
+  function getRoleLabel(role) {
+    return ROLE_LABELS[role] || role || "";
+  }
+
+  function isSuperUser() {
+    return currentRole === "developer";
+  }
+
   function getRoleBadge(role) {
-    if (role === "developer" || role === "admin") {
+    if (role === "developer") {
       return '<span class="role-badge role-badge-developer">開發者</span>';
     }
     if (role === "admin") {
       return '<span class="role-badge role-badge-admin">管理員</span>';
     }
     return '<span class="role-badge role-badge-driver">駕駛</span>';
+  }
+
+  function populateManagerSelect(selectEl) {
+    if (!selectEl) return;
+    selectEl.innerHTML = '<option value="">無</option>';
+    allManagers.forEach((m) => {
+      const opt = document.createElement("option");
+      opt.value = m.id;
+      opt.textContent = `${m.display_name || m.username} (${getRoleLabel(m.role) || "管理員"})`;
+      selectEl.appendChild(opt);
+    });
   }
 
   // ===== 載入使用者清單 =====
@@ -82,36 +107,15 @@
 
   // ===== 載入管理員清單 =====
   async function loadManagers() {
-    if (currentRole !== "developer" && currentRole !== "admin") return;
+    if (!isSuperUser()) return;
     try {
       const res = await fetch("/api/admin/managers");
       if (!res.ok) return;
       const data = await res.json();
       allManagers = data.managers || [];
 
-      // 填充新增 Modal 的主管下拉選單
-      const selectMgr = $("select-new-manager");
-      if (selectMgr) {
-        selectMgr.innerHTML = '<option value="">無</option>';
-        allManagers.forEach((m) => {
-          const opt = document.createElement("option");
-          opt.value = m.id;
-          opt.textContent = `${m.display_name || m.username} (${m.role === "developer" || m.role === "admin" ? "開發者" : "管理員"})`;
-          selectMgr.appendChild(opt);
-        });
-      }
-
-      // 填充編輯 Modal 的主管下拉選單
-      const selectEditMgr = $("select-edit-manager");
-      if (selectEditMgr) {
-        selectEditMgr.innerHTML = '<option value="">無</option>';
-        allManagers.forEach((m) => {
-          const opt = document.createElement("option");
-          opt.value = m.id;
-          opt.textContent = `${m.display_name || m.username} (${m.role === "developer" || m.role === "admin" ? "開發者" : "管理員"})`;
-          selectEditMgr.appendChild(opt);
-        });
-      }
+      populateManagerSelect($("select-new-manager"));
+      populateManagerSelect($("select-edit-manager"));
     } catch (_) {}
   }
 
@@ -120,9 +124,8 @@
     const groupRole = $("group-new-role");
     const groupManager = $("group-new-manager");
     const selectRole = $("select-new-role");
-    const isSuper = currentRole === "developer" || currentRole === "admin";
 
-    if (isSuper) {
+    if (isSuperUser()) {
       if (groupRole) groupRole.classList.remove("hidden");
       if (groupManager) groupManager.classList.remove("hidden");
       loadManagers();
@@ -144,10 +147,10 @@
       return;
     }
 
+    const isSuper = isSuperUser();
     tbody.innerHTML = users
       .map((u) => {
         const isSelf = u.id === currentUserId;
-        const isSuper = currentRole === "developer" || currentRole === "admin";
         const canEdit = isSuper
           ? true
           : u.role === "driver" && u.manager_id === currentUserId;
@@ -281,14 +284,7 @@
         const idStr = String(u.id);
         const nameStr = (u.display_name || "").toLowerCase();
         const userStr = (u.username || "").toLowerCase();
-        const roleLabel =
-          {
-            developer: "開發者",
-            admin: "管理員",
-            driver: "駕駛",
-          }[u.role] ||
-          u.role ||
-          "";
+        const roleLabel = getRoleLabel(u.role);
         const roleStr = `${u.role || ""} ${roleLabel}`.toLowerCase();
         const mgrStr = (u.manager_name || "").toLowerCase();
         const statusStr = u.is_active === false ? "未啟用" : "啟用";
@@ -469,8 +465,8 @@
       selActive.value = user.is_active === false ? "false" : "true";
     }
 
-    // 角色設定 (僅開發者/總管理員可變更角色與指派主管)
-    const isSuper = currentRole === "developer" || currentRole === "admin";
+    // 角色設定 (僅開發者可變更角色與指派主管)
+    const isSuper = isSuperUser();
     const groupRole = $("group-edit-role");
     const selectRole = $("select-edit-role");
     const groupMgr = $("group-edit-manager");
@@ -482,17 +478,11 @@
       if (groupRole) groupRole.classList.remove("hidden");
       if (selectRole) {
         selectRole.value = user.role || "driver";
-        selectRole.disabled = user.id === currentUserId; // 開發者/總管理員無法降級自己
+        selectRole.disabled = user.id === currentUserId; // 開發者無法降級自己
       }
 
       if (selectMgr) {
-        selectMgr.innerHTML = '<option value="">無</option>';
-        allManagers.forEach((m) => {
-          const opt = document.createElement("option");
-          opt.value = m.id;
-          opt.textContent = `${m.display_name || m.username} (${m.role === "developer" || m.role === "admin" ? "開發者" : "管理員"})`;
-          selectMgr.appendChild(opt);
-        });
+        populateManagerSelect(selectMgr);
         selectMgr.value = user.manager_id || "";
       }
 
@@ -573,7 +563,7 @@
       const lineNotifyAll = $("chk-edit-line-all")
         ? $("chk-edit-line-all").checked
         : true;
-      const isSuper = currentRole === "developer" || currentRole === "admin";
+      const isSuper = isSuperUser();
 
       const payload = {
         display_name: displayName,

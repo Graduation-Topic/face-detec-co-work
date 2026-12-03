@@ -1,13 +1,3 @@
-"""
-discord_notifier.py — Discord Webhook 推播通知模組
-
-特點：
-1. 完全免企業/官方帳號審核，任何個人使用者或車隊皆可 30 秒快速建立 Webhook。
-2. 支援 Discord Rich Embed 精美警報卡片（包含嚴重等級顏色、發生時間戳記、駕駛資訊與統計欄位）。
-3. 支援全域預設環境變數 (DISCORD_WEBHOOK_URL) 或個別使用者/主管設定之專屬 Webhook。
-4. 使用 Python 內建 urllib，無須安裝額外依賴套件。
-"""
-
 import json
 import logging
 import os
@@ -20,7 +10,6 @@ logger = logging.getLogger(__name__)
 
 
 def get_default_discord_webhook() -> str:
-    """取得系統全域預設的 Discord Webhook URL"""
     return os.environ.get("DISCORD_WEBHOOK_URL", "").strip()
 
 
@@ -30,15 +19,6 @@ def send_discord_message(
     content: Optional[str] = None,
     embeds: Optional[List[Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
-    """
-    發送訊息到指定的 Discord Webhook。
-    
-    :param webhook_url: Discord Webhook 完整 URL，若未提供則使用全域環境變數
-    :param payload: 完整自訂 payload (包含 content 或 embeds)
-    :param content: 純文字訊息 (選填)
-    :param embeds: Discord Embed 格式物件清單 (選填)
-    :return: dict 包含 {"success": bool, "message": str, "status_code": int}
-    """
     url = (webhook_url or "").strip() or get_default_discord_webhook()
 
     if not url:
@@ -124,46 +104,41 @@ def format_discord_fatigue_embed(
 
     # 0xE74C3C: 強烈紅色 (危險/警報)
     embed = {
-        "title": "🚨【舟車勞頓 - 駕駛疲勞緊急通報】",
-        "description": "車載 AI 邊緣端檢測到駕駛員出現**嚴重疲勞狀態**，已達通報門檻！",
+        "title": "【舟車勞頓 - 駕駛疲勞緊急通報】",
+        "description": "系統檢測到駕駛出現**嚴重疲勞狀態**，已達通報門檻！",
         "color": 0xE74C3C,
         "fields": [
             {
-                "name": "👤 駕駛人員",
+                "name": "駕駛：",
                 "value": f"{driver_name} (`{driver_username}`)",
                 "inline": True,
             },
             {
-                "name": "⚠️ 警報原因",
+                "name": "原因：",
                 "value": f"**{reason}**",
                 "inline": True,
             },
             {
-                "name": "📊 疲勞指數",
+                "name": "疲勞率：",
                 "value": f"`{score:.1f}%`",
                 "inline": True,
             },
             {
-                "name": "⏱️ 視窗累積",
+                "name": "視窗累積：",
                 "value": f"**{window_count} 次** (觸發升級)",
                 "inline": True,
             },
             {
-                "name": "🕒 發生時間",
+                "name": "發生時間：",
                 "value": time_str,
                 "inline": True,
             },
             {
-                "name": "🛡️ 安全指引",
-                "value": "請車隊主管或相關人員立即以無線電/通話確認駕駛意識狀態，必要時安排替換或進服務區休息！",
+                "name": "指引：",
+                "value": "請管理員立即確認駕駛狀態！",
                 "inline": False,
             },
-        ],
-        "footer": {
-            "text": "舟車勞頓 AI 智慧行車安全防護平台",
-            "icon_url": "https://raw.githubusercontent.com/twitter/twemoji/master/assets/72x72/1f698.png",
-        },
-        "timestamp": iso_time,
+        ]
     }
     return embed
 
@@ -177,7 +152,7 @@ def send_discord_fatigue_alert(
     occurred_at: Optional[datetime] = None,
     webhook_url: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """快捷發送疲勞警報到 Discord"""
+    
     embed = format_discord_fatigue_embed(
         driver_name=driver_name,
         driver_username=driver_username,
@@ -186,7 +161,7 @@ def send_discord_fatigue_alert(
         window_count=window_count,
         occurred_at=occurred_at,
     )
-    content = "@everyone ⚠️ **【緊急通報】駕駛員疲勞程度已達危險警戒！**"
+    content = "@everyone**"
     return send_discord_message(
         webhook_url=webhook_url,
         content=content,
@@ -199,14 +174,14 @@ def send_discord_test_message(
     user_name: str = "",
     role: str = "",
 ) -> Dict[str, Any]:
-    """發送 Discord 測試連線訊息"""
+    
     now_tw = datetime.now(timezone(timedelta(hours=8))).strftime("%Y-%m-%d %H:%M:%S")
     iso_time = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
     # 0x2ECC71: 綠色 (正常/測試成功)
     embed = {
-        "title": "🔔【舟車勞頓 - Discord 推播連線測試】",
-        "description": "恭喜！您的 Discord Webhook 已成功與「舟車勞頓」系統完成串接。",
+        "title": "連線測試",
+        "description": "成功與「舟車勞頓」系統完成串接。",
         "color": 0x2ECC71,
         "fields": [
             {
@@ -229,13 +204,9 @@ def send_discord_test_message(
                 "value": "當車輛行駛中檢測到微睡眠、連續打哈欠或嚴重低頭時，系統將即時發送紅色警報卡片至此頻道。",
                 "inline": False,
             },
-        ],
-        "footer": {
-            "text": "舟車勞頓 AI 智慧行車安全防護平台",
-        },
-        "timestamp": iso_time,
+        ]
     }
-
+    
     return send_discord_message(
         webhook_url=webhook_url,
         embeds=[embed],

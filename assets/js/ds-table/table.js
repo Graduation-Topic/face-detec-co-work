@@ -270,9 +270,8 @@ function applyOverviewView() {
 }
 
 async function loadData() {
-  const limit = $("limit-select").value;
   try {
-    const res = await fetch(`/api/admin/alerts?limit=${limit}`);
+    const res = await fetch("/api/admin/alerts");
     if (res.status === 401) {
       window.location.href = "/login";
       return;
@@ -344,8 +343,6 @@ document.querySelectorAll("[data-overview-view]").forEach((btn) => {
     applyOverviewView();
   });
 });
-
-$("limit-select").addEventListener("change", loadData);
 
 $("btn-reset").addEventListener("click", async () => {
   if (!confirm("確定要重置全部用戶的警告計數與通報狀態？\n資料庫歷史紀錄不會刪除")) return;

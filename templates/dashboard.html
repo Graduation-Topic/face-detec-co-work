@@ -127,10 +127,11 @@
 
               <div id="action-msg" class="hidden"></div>
 
-              <div class="table-panel">
-                <div class="table-panel-header">
-                  <div class="panel-header-left">
-                    <span class="table-panel-title">用戶即時監控</span>
+              <div class="table-panel-section">
+                <span class="table-panel-title">用戶即時監控</span>
+                <div class="table-panel">
+                  <div class="table-panel-header">
+                    <div class="panel-header-left">
                     <div class="dash-filter-group" role="group" aria-label="篩選用戶">
                       <button type="button" class="dash-chip active" data-user-filter="all">全部</button>
                       <button type="button" class="dash-chip" data-user-filter="active">使用中</button>
@@ -139,34 +140,8 @@
                   </div>
                   <div class="panel-header-right">
                     <div class="dash-filter-group" role="group" aria-label="檢視模式">
-                      <button type="button" class="dash-chip active" data-overview-view="grid">用戶分格</button>
-                      <button type="button" class="dash-chip" data-overview-view="table">事件明細</button>
-                    </div>
-                    <div class="limit-select-wrap">
-                      <select
-                        id="limit-select"
-                        class="limit-select user-select-none"
-                      >
-                        <option value="25">顯示 25 筆</option>
-                        <option value="50" selected>顯示 50 筆</option>
-                      </select>
-                      <svg
-                        class="limit-chevron"
-                        width="100%"
-                        height="100%"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        xmlns="http://www.w3.org/2000/svg"
-                        aria-hidden="true"
-                      >
-                        <path
-                          d="M18 15L12 9L6 15"
-                          stroke="white"
-                          stroke-width="2"
-                          stroke-linecap="round"
-                          stroke-linejoin="round"
-                        />
-                      </svg>
+                      <button type="button" class="dash-chip active" data-overview-view="grid">格子</button>
+                      <button type="button" class="dash-chip" data-overview-view="table">詳細</button>
                     </div>
                   </div>
                 </div>
@@ -193,6 +168,7 @@
                       </tr>
                     </tbody>
                   </table>
+                  </div>
                 </div>
               </div>
             </section>

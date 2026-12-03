@@ -212,6 +212,7 @@ function stop_detecting_flow() {
   if (typeof detector.stopDetecting === "function") {
     detector.stopDetecting();
   }
+  window.hideFatigueAlert?.();
 
   fetch("/api/state", {
     method: "POST",
@@ -247,6 +248,7 @@ async function stop_all() {
 
   const detector = window.edgeDetector;
   detector?.stop();
+  window.hideFatigueAlert?.();
 
   try {
     const sessionId = getSessionId();

@@ -24,7 +24,7 @@ function initializeAlert() {
   window.updateFatigueAlert = function updateFatigueAlert(data) {
     const detector = window.edgeDetector;
 
-    if (!detector?.started) {
+    if (!detector?.started || detector.isCalibrating || !detector.isDetecting) {
       hideAlert();
       return;
     }
