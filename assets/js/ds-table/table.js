@@ -258,14 +258,14 @@ function renderAlertTable(alerts) {
 function applyOverviewView() {
   const grid = $("user-monitor-grid");
   const tableWrap = $("alert-table-wrapper");
+  const userFilterGroup = $("user-filter-group");
   if (!grid || !tableWrap) return;
 
-  if (currentOverviewView === "table") {
-    grid.classList.add("hidden");
-    tableWrap.classList.remove("hidden");
-  } else {
-    grid.classList.remove("hidden");
-    tableWrap.classList.add("hidden");
+  const isTable = currentOverviewView === "table";
+  grid.classList.toggle("hidden", isTable);
+  tableWrap.classList.toggle("hidden", !isTable);
+  if (userFilterGroup) {
+    userFilterGroup.classList.toggle("hidden", isTable);
   }
 }
 

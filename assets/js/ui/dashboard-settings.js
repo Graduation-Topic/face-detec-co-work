@@ -416,11 +416,9 @@
     const dcHint = $("discord-webhook-hint");
     if (dcHint) {
       if (st.has_discord) {
-        dcHint.textContent = "目前已設定個人專屬 Webhook，可直接覆蓋更新或留空清空。";
+        dcHint.textContent = "設定成功";
       } else if (st.has_system_discord) {
-        dcHint.textContent = `目前使用系統全域 Webhook (${st.system_discord_masked})。您可填入自訂頻道 Webhook 覆蓋。`;
-      } else {
-        dcHint.textContent = "在 Discord 伺服器頻道設定中點選「整合」→「建立 Webhook」並複製網址。個人免公司帳號！";
+        dcHint.textContent = `目前使用預設 Webhook (${st.system_discord_masked})。`;
       }
     }
 
@@ -558,7 +556,8 @@
       } else if (st.has_system_telegram) {
         tgHint.textContent = `系統已配置預設 Bot，您只需填入個人的 Telegram Chat ID 即可接收通知。`;
       } else {
-        tgHint.textContent = "在 Telegram 搜尋 @userinfobot 即可快速獲取您的 Chat ID。";
+        tgHint.textContent =
+          "在 Telegram 搜尋 @userinfobot 即可快速獲取您的 Chat ID。";
       }
     }
 
@@ -607,7 +606,8 @@
         const data = await res.json();
         if (res.ok) {
           testTgFeedback.style.color = "var(--color-success)";
-          testTgFeedback.textContent = "✓ 測試訊息已成功送達！請查看 Telegram 對話";
+          testTgFeedback.textContent =
+            "✓ 測試訊息已成功送達！請查看 Telegram 對話";
         } else {
           testTgFeedback.style.color = "var(--color-danger)";
           testTgFeedback.textContent = "發送失敗: " + (data.message || "錯誤");

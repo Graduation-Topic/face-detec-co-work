@@ -6,6 +6,7 @@ function initializeAlert() {
   const message = document.querySelector(".fd-alert-message");
   const messageText = message?.querySelector("span");
   const alertToggle = document.getElementById("alert-message-toggle");
+  const soundToggle = document.getElementById("alert-sound-toggle");
 
   if (!overlay || !message || !messageText) {
     console.error("[ALERT] Alert elements not found");
@@ -14,9 +15,80 @@ function initializeAlert() {
 
   window.__alertInitialized = true;
 
+  const SOUND_REPEAT_INTERVAL_MS = 2000;
+  const beepAudio = new Audio("/assets/sound/beep.mp3");
+  beepAudio.preload = "auto";
+  let audioUnlocked = false;
+  let lastSoundAlertText = "";
+  let lastSoundPlayedAt = 0;
+
+  function unlockAudio() {
+    if (audioUnlocked) return;
+    audioUnlocked = true;
+    const prevMuted = beepAudio.muted;
+    beepAudio.muted = true;
+    const playPromise = beepAudio.play();
+    if (playPromise && typeof playPromise.then === "function") {
+      playPromise
+        .then(() => {
+          if (!lastSoundAlertText) {
+            beepAudio.pause();
+            beepAudio.currentTime = 0;
+          }
+          beepAudio.muted = prevMuted;
+        })
+        .catch(() => {
+          beepAudio.muted = prevMuted;
+          audioUnlocked = false;
+        });
+    } else {
+      beepAudio.muted = prevMuted;
+    }
+  }
+
+  document.addEventListener("pointerdown", unlockAudio, {
+    once: true,
+    passive: true,
+  });
+  document.addEventListener("keydown", unlockAudio, {
+    once: true,
+    passive: true,
+  });
+
+  function stopAlertSound() {
+    lastSoundAlertText = "";
+    if (!beepAudio.paused) {
+      beepAudio.pause();
+    }
+    beepAudio.currentTime = 0;
+  }
+
+  function playAlertSound(alertText) {
+    if (soundToggle && !soundToggle.checked) return;
+
+    const now = Date.now();
+    const isNewAlert = alertText !== lastSoundAlertText;
+    if (!isNewAlert && now - lastSoundPlayedAt < SOUND_REPEAT_INTERVAL_MS) {
+      return;
+    }
+    if (!isNewAlert && !beepAudio.paused) {
+      return;
+    }
+
+    lastSoundAlertText = alertText;
+    lastSoundPlayedAt = now;
+    beepAudio.muted = false;
+    beepAudio.currentTime = 0;
+    const playPromise = beepAudio.play();
+    if (playPromise && typeof playPromise.catch === "function") {
+      playPromise.catch(() => {});
+    }
+  }
+
   function hideAlert() {
     message.classList.add("hidden");
     overlay.classList.remove("active");
+    stopAlertSound();
   }
 
   window.hideFatigueAlert = hideAlert;
@@ -40,6 +112,7 @@ function initializeAlert() {
     }
 
     if (Number(data.faces ?? 0) === 0) {
+      stopAlertSound();
       messageText.textContent = "未偵測到臉";
       message.style.background = "rgba(108, 117, 125, 0.4)";
       message.classList.remove("hidden");
@@ -99,6 +172,7 @@ function initializeAlert() {
         : "rgba(212, 136, 6, 0.95)";
       message.classList.remove("hidden");
       overlay.classList.add("active");
+      playAlertSound(alertText);
     } else {
       hideAlert();
     }
@@ -108,6 +182,16 @@ function initializeAlert() {
     alertToggle.addEventListener("change", () => {
       if (!alertToggle.checked) {
         hideAlert();
+      }
+    });
+  }
+
+  if (soundToggle) {
+    soundToggle.addEventListener("change", () => {
+      if (soundToggle.checked) {
+        unlockAudio();
+      } else {
+        stopAlertSound();
       }
     });
   }

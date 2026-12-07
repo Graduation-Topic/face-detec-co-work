@@ -1169,8 +1169,21 @@ body.dashboard-loading #alert-tbody {
 .dash-modal-footer {
   display: flex;
   justify-content: flex-end;
+  align-items: center;
   gap: 12px;
   margin-top: 24px;
+}
+
+.dash-modal-footer-split {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+
+.dash-modal-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
 }
 
 .btn-modal-cancel {
@@ -1237,29 +1250,29 @@ body.dashboard-loading #alert-tbody {
   line-height: 1.5;
 }
 
-.line-test-row {
+.notify-test-actions {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  margin-top: 16px;
-  padding-top: 14px;
-  border-top: 1px solid var(--color-border);
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
 }
 
-.line-test-row .dash-btn {
+.notify-test-actions .dash-btn {
   padding: 6px 12px;
   font-size: 12px;
   color: #34c759;
   background: rgba(52, 199, 89, 0.15);
   border: 1px solid rgba(52, 199, 89, 0.3);
+  flex-shrink: 0;
 }
 
-#line-test-feedback {
-  flex: 1;
-  margin-left: 10px;
+.notify-test-feedback {
   color: var(--color-text-secondary);
   font-size: 12px;
-  text-align: right;
+  text-align: left;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 /* Settings */

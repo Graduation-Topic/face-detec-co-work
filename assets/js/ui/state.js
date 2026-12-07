@@ -206,7 +206,9 @@ function fetchData() {
   try {
     const data = detector.toApiData(window.edgeStats);
 
-    updateRealtimeCharts(data.ear, data.mar);
+    if (detector.isDetecting && !detector.isCalibrating) {
+      updateRealtimeCharts(data.ear, data.mar);
+    }
 
     const nowMs = Date.now();
     const sig = `${!!data.is_calibrating}|${!!data.is_detecting}|${data.fatigue_level || ""}`;

@@ -181,29 +181,14 @@ def send_discord_test_message(
     # 0x2ECC71: 綠色 (正常/測試成功)
     embed = {
         "title": "連線測試",
-        "description": "成功與「舟車勞頓」系統完成串接。",
+        "description": "成功與系統完成串接。",
         "color": 0x2ECC71,
         "fields": [
             {
-                "name": "測試人員",
-                "value": user_name or "管理者",
-                "inline": True,
-            },
-            {
-                "name": "帳號角色",
-                "value": role or "developer",
-                "inline": True,
-            },
-            {
-                "name": "測試時間",
+                "name": "時間",
                 "value": f"{now_tw} (UTC+8)",
                 "inline": False,
-            },
-            {
-                "name": "通報說明",
-                "value": "當車輛行駛中檢測到微睡眠、連續打哈欠或嚴重低頭時，系統將即時發送紅色警報卡片至此頻道。",
-                "inline": False,
-            },
+            }
         ]
     }
     

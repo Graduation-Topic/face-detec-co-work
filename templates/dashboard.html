@@ -93,7 +93,7 @@
                 <h1 class="dash-title">後台</h1>
               </div>
 
-              <div class="stat-cards">
+              <div class="stat-cards user-select-none">
                 <div class="stat-card">
                   <div class="stat-label">目前使用中</div>
                   <div class="stat-value" id="stat-active-users">—</div>
@@ -132,42 +132,81 @@
                 <div class="table-panel">
                   <div class="table-panel-header">
                     <div class="panel-header-left">
-                    <div class="dash-filter-group" role="group" aria-label="篩選用戶">
-                      <button type="button" class="dash-chip active" data-user-filter="all">全部</button>
-                      <button type="button" class="dash-chip" data-user-filter="active">使用中</button>
-                      <button type="button" class="dash-chip" data-user-filter="alerted">有警告</button>
+                      <div
+                        class="dash-filter-group"
+                        id="user-filter-group"
+                        role="group"
+                        aria-label="篩選用戶"
+                      >
+                        <button
+                          type="button"
+                          class="dash-chip active"
+                          data-user-filter="all"
+                        >
+                          全部
+                        </button>
+                        <button
+                          type="button"
+                          class="dash-chip"
+                          data-user-filter="active"
+                        >
+                          使用中
+                        </button>
+                        <button
+                          type="button"
+                          class="dash-chip"
+                          data-user-filter="alerted"
+                        >
+                          有警告
+                        </button>
+                      </div>
+                    </div>
+                    <div class="panel-header-right">
+                      <div
+                        class="dash-filter-group"
+                        role="group"
+                        aria-label="檢視模式"
+                      >
+                        <button
+                          type="button"
+                          class="dash-chip active"
+                          data-overview-view="grid"
+                        >
+                          用戶
+                        </button>
+                        <button
+                          type="button"
+                          class="dash-chip"
+                          data-overview-view="table"
+                        >
+                          事件
+                        </button>
+                      </div>
                     </div>
                   </div>
-                  <div class="panel-header-right">
-                    <div class="dash-filter-group" role="group" aria-label="檢視模式">
-                      <button type="button" class="dash-chip active" data-overview-view="grid">格子</button>
-                      <button type="button" class="dash-chip" data-overview-view="table">詳細</button>
-                    </div>
+
+                  <div id="user-monitor-grid" class="user-monitor-grid">
+                    <div class="user-monitor-empty">載入中…</div>
                   </div>
-                </div>
 
-                <div id="user-monitor-grid" class="user-monitor-grid">
-                  <div class="user-monitor-empty">載入中…</div>
-                </div>
-
-                <div class="table-wrapper hidden" id="alert-table-wrapper">
-                  <table class="alert-table">
-                    <thead>
-                      <tr>
-                        <th class="alert-time">時間</th>
-                        <th class="alert-user-id">userID</th>
-                        <th class="alert-reason">原因</th>
-                        <th class="alert-score">疲勞分數</th>
-                        <th class="alert-window-count">視窗計數</th>
-                        <th class="alert-escalated">通報</th>
-                      </tr>
-                    </thead>
-                    <tbody id="alert-tbody">
-                      <tr>
-                        <td colspan="6" class="table-empty">載入中…</td>
-                      </tr>
-                    </tbody>
-                  </table>
+                  <div class="table-wrapper hidden" id="alert-table-wrapper">
+                    <table class="alert-table">
+                      <thead>
+                        <tr>
+                          <th class="alert-time">時間</th>
+                          <th class="alert-user-id">userID</th>
+                          <th class="alert-reason">原因</th>
+                          <th class="alert-score">疲勞分數</th>
+                          <th class="alert-window-count">視窗計數</th>
+                          <th class="alert-escalated">通報</th>
+                        </tr>
+                      </thead>
+                      <tbody id="alert-tbody">
+                        <tr>
+                          <td colspan="6" class="table-empty">載入中…</td>
+                        </tr>
+                      </tbody>
+                    </table>
                   </div>
                 </div>
               </div>
@@ -399,10 +438,13 @@
                     </div>
                   </div>
 
-                  <div class="sec-setting" data-setting="api-discord" style="margin-top: 10px;">
+                  <div
+                    class="sec-setting"
+                    data-setting="api-discord"
+                    style="margin-top: 10px"
+                  >
                     <div class="sec-setting-lft">
                       <span>Discord Webhook</span>
-                      <small class="setting-desc" style="display: block; font-size: 0.75rem; color: var(--color-text-secondary);">個人免公司帳號，支援精美紅色警報卡片與即時推播</small>
                     </div>
                     <div
                       class="sec-setting-rgt"
@@ -439,10 +481,13 @@
                     </div>
                   </div>
 
-                  <div class="sec-setting" data-setting="api-telegram" style="margin-top: 10px;">
+                  <div
+                    class="sec-setting"
+                    data-setting="api-telegram"
+                    style="margin-top: 10px"
+                  >
                     <div class="sec-setting-lft">
                       <span>Telegram Bot API</span>
-                      <small class="setting-desc" style="display: block; font-size: 0.75rem; color: var(--color-text-secondary);">個人免審核，支援手機鎖定螢幕即時彈窗與群組廣播</small>
                     </div>
                     <div
                       class="sec-setting-rgt"
@@ -789,11 +834,7 @@
           </div>
           <div class="modal-form-group" id="group-edit-line-token">
             <label for="inp-edit-line-token">Channel Access Token (選填)</label>
-            <input
-              type="password"
-              id="inp-edit-line-token"
-              placeholder="Channel Access Token"
-            />
+            <input type="password" id="inp-edit-line-token" />
             <small id="edit-token-hint" class="hint"></small>
           </div>
           <div class="modal-form-group modal-check-group">
@@ -876,7 +917,6 @@
       </div>
     </div>
 
-    <!-- 個人 LINE 串接設定彈窗 Modal -->
     <div id="line-settings-modal" class="dash-modal hidden">
       <div class="dash-modal-backdrop" id="line-modal-backdrop"></div>
       <div class="dash-modal-box">
@@ -905,11 +945,7 @@
         <form id="line-settings-form" autocomplete="off">
           <div class="modal-form-group">
             <label for="inp-my-line-id">LINE User ID / Group ID *</label>
-            <input
-              type="text"
-              id="inp-my-line-id"
-              placeholder="LINE User ID or Group ID"
-            />
+            <input type="text" id="inp-my-line-id" />
             <small class="hint">
               可在 LINE Developers 後台、或透過專屬查詢 Bot 取得您的 User ID (U
               開頭共 33 字元)。
@@ -917,34 +953,19 @@
           </div>
           <div class="modal-form-group">
             <label for="inp-my-line-token">Channel Access Token (選填)</label>
-            <input
-              type="password"
-              id="inp-my-line-token"
-              placeholder="Channel Access Token"
-            />
+            <input type="password" id="inp-my-line-token" />
             <small id="token-status-hint" class="hint"></small>
           </div>
           <div class="modal-form-group modal-check-group">
-            <label for="chk-my-line-enabled">接收疲勞通報推播</label>
+            <label for="chk-my-line-enabled">接收疲勞警告提醒</label>
             <input type="checkbox" id="chk-my-line-enabled" />
           </div>
           <div
             class="modal-form-group modal-check-group hidden"
             id="group-my-line-all"
           >
-            <label for="chk-my-line-all">接收所有車隊通報 (全域總覽)</label>
+            <label for="chk-my-line-all">接收所有團隊警告</label>
             <input type="checkbox" id="chk-my-line-all" />
-          </div>
-
-          <div class="line-test-row">
-            <button
-              type="button"
-              id="btn-test-line-push"
-              class="dash-btn cursor-pointer"
-            >
-              發送測試訊息
-            </button>
-            <span id="line-test-feedback"></span>
           </div>
 
           <div
@@ -956,27 +977,38 @@
             class="dash-msg dash-msg-success hidden"
           ></div>
 
-          <div class="dash-modal-footer">
-            <button
-              type="button"
-              id="btn-cancel-line-modal"
-              class="btn-modal-cancel cursor-pointer"
-            >
-              取消
-            </button>
-            <button
-              type="submit"
-              id="btn-submit-line-modal"
-              class="btn-modal-submit cursor-pointer"
-            >
-              儲存
-            </button>
+          <div class="dash-modal-footer dash-modal-footer-split">
+            <div class="notify-test-actions">
+              <button
+                type="button"
+                id="btn-test-line-push"
+                class="dash-btn cursor-pointer"
+              >
+                發送測試
+              </button>
+              <span id="line-test-feedback" class="notify-test-feedback"></span>
+            </div>
+            <div class="dash-modal-actions">
+              <button
+                type="button"
+                id="btn-cancel-line-modal"
+                class="btn-modal-cancel cursor-pointer"
+              >
+                取消
+              </button>
+              <button
+                type="submit"
+                id="btn-submit-line-modal"
+                class="btn-modal-submit cursor-pointer"
+              >
+                儲存
+              </button>
+            </div>
           </div>
         </form>
       </div>
     </div>
 
-    <!-- 個人 Discord Webhook 設定彈窗 Modal -->
     <div id="discord-settings-modal" class="dash-modal hidden">
       <div class="dash-modal-backdrop" id="discord-modal-backdrop"></div>
       <div class="dash-modal-box">
@@ -1011,19 +1043,9 @@
               placeholder="https://discord.com/api/webhooks/..."
             />
             <small class="hint" id="discord-webhook-hint">
-              在 Discord 伺服器頻道設定中點選「整合」→「建立 Webhook」並複製網址。個人免公司帳號審核！
+              在 Discord 伺服器頻道設定中點選「整合」→「建立
+              Webhook」並複製網址。個人免公司帳號審核！
             </small>
-          </div>
-
-          <div class="line-test-row">
-            <button
-              type="button"
-              id="btn-test-discord-push"
-              class="dash-btn cursor-pointer"
-            >
-              發送測試卡片
-            </button>
-            <span id="discord-test-feedback"></span>
           </div>
 
           <div
@@ -1035,27 +1057,41 @@
             class="dash-msg dash-msg-success hidden"
           ></div>
 
-          <div class="dash-modal-footer">
-            <button
-              type="button"
-              id="btn-cancel-discord-modal"
-              class="btn-modal-cancel cursor-pointer"
-            >
-              取消
-            </button>
-            <button
-              type="submit"
-              id="btn-submit-discord-modal"
-              class="btn-modal-submit cursor-pointer"
-            >
-              儲存
-            </button>
+          <div class="dash-modal-footer dash-modal-footer-split">
+            <div class="notify-test-actions">
+              <button
+                type="button"
+                id="btn-test-discord-push"
+                class="dash-btn cursor-pointer"
+              >
+                發送測試
+              </button>
+              <span
+                id="discord-test-feedback"
+                class="notify-test-feedback"
+              ></span>
+            </div>
+            <div class="dash-modal-actions">
+              <button
+                type="button"
+                id="btn-cancel-discord-modal"
+                class="btn-modal-cancel cursor-pointer"
+              >
+                取消
+              </button>
+              <button
+                type="submit"
+                id="btn-submit-discord-modal"
+                class="btn-modal-submit cursor-pointer"
+              >
+                儲存
+              </button>
+            </div>
           </div>
         </form>
       </div>
     </div>
 
-    <!-- 個人 Telegram Bot 設定彈窗 Modal -->
     <div id="telegram-settings-modal" class="dash-modal hidden">
       <div class="dash-modal-backdrop" id="telegram-modal-backdrop"></div>
       <div class="dash-modal-box">
@@ -1084,36 +1120,17 @@
         <form id="telegram-settings-form" autocomplete="off">
           <div class="modal-form-group">
             <label for="inp-my-telegram-chat-id">Telegram Chat ID *</label>
-            <input
-              type="text"
-              id="inp-my-telegram-chat-id"
-              placeholder="例如 123456789"
-            />
+            <input type="text" id="inp-my-telegram-chat-id" />
             <small class="hint" id="telegram-chat-hint">
               可在 Telegram 搜尋 @userinfobot 獲取您的個人 Chat ID。
             </small>
           </div>
           <div class="modal-form-group">
             <label for="inp-my-telegram-token">專屬 Bot Token (選填)</label>
-            <input
-              type="password"
-              id="inp-my-telegram-token"
-              placeholder="留空則使用系統預設 Bot"
-            />
+            <input type="password" id="inp-my-telegram-token" />
             <small class="hint">
               向 @BotFather 輸入 /newbot 即可取得 Token。若系統已配置則可留空。
             </small>
-          </div>
-
-          <div class="line-test-row">
-            <button
-              type="button"
-              id="btn-test-telegram-push"
-              class="dash-btn cursor-pointer"
-            >
-              發送測試訊息
-            </button>
-            <span id="telegram-test-feedback"></span>
           </div>
 
           <div
@@ -1125,21 +1142,36 @@
             class="dash-msg dash-msg-success hidden"
           ></div>
 
-          <div class="dash-modal-footer">
-            <button
-              type="button"
-              id="btn-cancel-telegram-modal"
-              class="btn-modal-cancel cursor-pointer"
-            >
-              取消
-            </button>
-            <button
-              type="submit"
-              id="btn-submit-telegram-modal"
-              class="btn-modal-submit cursor-pointer"
-            >
-              儲存
-            </button>
+          <div class="dash-modal-footer dash-modal-footer-split">
+            <div class="notify-test-actions">
+              <button
+                type="button"
+                id="btn-test-telegram-push"
+                class="dash-btn cursor-pointer"
+              >
+                發送測試
+              </button>
+              <span
+                id="telegram-test-feedback"
+                class="notify-test-feedback"
+              ></span>
+            </div>
+            <div class="dash-modal-actions">
+              <button
+                type="button"
+                id="btn-cancel-telegram-modal"
+                class="btn-modal-cancel cursor-pointer"
+              >
+                取消
+              </button>
+              <button
+                type="submit"
+                id="btn-submit-telegram-modal"
+                class="btn-modal-submit cursor-pointer"
+              >
+                儲存
+              </button>
+            </div>
           </div>
         </form>
       </div>

@@ -3,7 +3,7 @@ import os
 import threading
 import time
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple, Union
 
 IS_RENDER = os.environ.get("RENDER") == "true"
 
@@ -192,12 +192,17 @@ except Exception as _db_init_err:
 
 # ========== 工具函式 ==========
 
-def _require_admin():
+def _require_admin_identity() -> Union[Dict[str, Any], Tuple[Any, int]]:
     identity = _get_identity()
     role = identity.get("role") if identity else None
-    if role not in ("admin", "developer"):
+    if identity is None or role not in ("admin", "developer"):
         return jsonify({"status": "error", "message": "請先以管理員身份登入"}), 401
-    return None
+    return identity
+
+
+def _require_admin() -> Optional[Tuple[Any, int]]:
+    result = _require_admin_identity()
+    return None if isinstance(result, dict) else result
 
 
 def _get_identity():
@@ -785,9 +790,9 @@ def api_record_alert():
 
 @app.route("/api/admin/alerts", methods=["GET"])
 def api_admin_alerts():
-    guard = _require_admin()
-    if guard:
-        return guard
+    identity = _require_admin_identity()
+    if not isinstance(identity, dict):
+        return identity
 
     try:
         limit = int(request.args.get("limit", 50))
@@ -796,7 +801,6 @@ def api_admin_alerts():
     if not 1 <= limit <= 100:
         return jsonify({"status": "error", "message": "單頁最多顯示 100 筆"}), 400
 
-    identity = _get_identity()
     current_role = identity.get("role")
     current_user_id = identity.get("user_id")
 
@@ -910,11 +914,10 @@ def api_admin_alerts():
 @app.route("/api/admin/users", methods=["GET"])
 def api_admin_list_users():
     """獲取可管轄的使用者列表（單次快取查詢，附帶即時使用狀態）"""
-    guard = _require_admin()
-    if guard:
-        return guard
+    identity = _require_admin_identity()
+    if not isinstance(identity, dict):
+        return identity
 
-    identity = _get_identity()
     current_role = identity.get("role")
     current_user_id = identity.get("user_id")
 
@@ -985,11 +988,10 @@ def api_admin_list_managers():
 
 @app.route("/api/admin/users", methods=["POST"])
 def api_admin_create_user():
-    guard = _require_admin()
-    if guard:
-        return guard
+    identity = _require_admin_identity()
+    if not isinstance(identity, dict):
+        return identity
 
-    identity = _get_identity()
     current_role = identity.get("role")
     current_user_id = identity.get("user_id")
 
@@ -1047,13 +1049,12 @@ def api_admin_create_user():
 
 @app.route("/api/admin/users/<user_id>", methods=["PUT"])
 def api_admin_update_user(user_id):
-    guard = _require_admin()
-    if guard:
-        return guard
+    identity = _require_admin_identity()
+    if not isinstance(identity, dict):
+        return identity
 
-    identity = _get_identity()
-    current_role = identity.get("role") if identity else None
-    current_user_id = identity.get("user_id") if identity else None
+    current_role = identity.get("role")
+    current_user_id = identity.get("user_id")
     is_super = current_role == "developer"
     
     target = get_user_by_id(user_id)
@@ -1127,6 +1128,8 @@ def api_admin_update_user(user_id):
 
     try:
         updated = update_user(target.id, **update_fields)
+        if updated is None:
+            return jsonify({"status": "error", "message": "找不到該使用者"}), 404
         return jsonify({
             "status": "success",
             "message": f"已成功更新使用者「{updated.username}」的資料",
@@ -1140,11 +1143,10 @@ def api_admin_update_user(user_id):
 @app.route("/api/admin/users/<user_id>", methods=["DELETE"])
 def api_admin_delete_user(user_id):
     """刪除使用者"""
-    guard = _require_admin()
-    if guard:
-        return guard
+    identity = _require_admin_identity()
+    if not isinstance(identity, dict):
+        return identity
 
-    identity = _get_identity()
     current_role = identity.get("role")
     current_user_id = identity.get("user_id")
 

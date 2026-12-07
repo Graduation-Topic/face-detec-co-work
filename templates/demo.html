@@ -236,12 +236,15 @@
                       <div class="hover-off setting-option">
                         <span>Alert Sound</span>
 
-                        <label class="t-switch" toggle-switch-off>
-                          <input type="checkbox" id="alert-sound-toggle" />
+                        <label class="t-switch">
+                          <input
+                            type="checkbox"
+                            id="alert-sound-toggle"
+                            checked
+                          />
                           <span class="t-slider"></span>
                         </label>
                       </div>
-                      <!-- <div class="hint">尚未加入警告聲功能</div> -->
                     </div>
 
                     <div class="menu-view hidden" id="o-2">
@@ -457,10 +460,7 @@
             </div>
 
             <div class="info-card--calibration info-card">
-              <span class="info-title"
-                >校準
-                <div class="hint">(個人基準值)</div></span
-              >
+              <span class="info-title">校準 </span>
 
               <label
                 class="cali-baseline-option active user-select-none"
