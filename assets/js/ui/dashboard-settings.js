@@ -451,7 +451,7 @@
 
       if (testDcFeedback) {
         testDcFeedback.style.color = "var(--color-text-secondary)";
-        testDcFeedback.textContent = "發送 Discord 測試卡片中…";
+        testDcFeedback.textContent = "發送測試…";
       }
 
       try {
@@ -463,7 +463,7 @@
         const data = await res.json();
         if (res.ok) {
           testDcFeedback.style.color = "var(--color-success)";
-          testDcFeedback.textContent = "✓ 測試卡片已送出！請查看 Discord 頻道";
+          testDcFeedback.textContent = "測試已送出。請查看 Discord 頻道";
         } else {
           testDcFeedback.style.color = "var(--color-danger)";
           testDcFeedback.textContent = "發送失敗: " + (data.message || "錯誤");
