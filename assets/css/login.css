@@ -129,10 +129,6 @@
   transition: color 0.25s ease;
 }
 
-.btn-quick-login:hover:not(:disabled) {
-  color: #ff8080;
-}
-
 .btn-login:disabled,
 .btn-quick-login:disabled {
   opacity: 0.6;
