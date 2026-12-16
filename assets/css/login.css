@@ -108,6 +108,37 @@
   margin-top: 4px;
 }
 
+.btn-login:hover:not(:disabled) {
+  border-color: var(--color-border-hover);
+  background-color: var(--color-button-bg);
+}
+
+.btn-quick-login {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  width: 100%;
+  padding: 16px;
+  background-color: transparent;
+  border: 1px dashed var(--color-danger);
+  color: var(--color-danger);
+  font-family: var(--font-inter);
+  font-size: 13px;
+  line-height: 1;
+  border-radius: var(--button-border-radius-9px);
+  transition: color 0.25s ease;
+}
+
+.btn-quick-login:hover:not(:disabled) {
+  color: #ff8080;
+}
+
+.btn-login:disabled,
+.btn-quick-login:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 .btn-spinner {
   width: 13px;
   height: 13px;
